@@ -1,10 +1,11 @@
 use crate::lints;
 use colored::*;
+use serde::Serialize;
 use std::fs;
 use std::path::Path;
 use walkdir::WalkDir;
 
-#[derive(Debug)]
+#[derive(Debug, Serialize)]
 pub struct LintResult {
     pub rule: String,
     pub severity: String,
@@ -14,7 +15,7 @@ pub struct LintResult {
     pub help: String,
 }
 
-pub fn run(path: &Path, quiet: bool) -> Vec<LintResult> {
+pub fn collect(path: &Path, quiet: bool) -> Vec<LintResult> {
     let mut results = Vec::new();
 
     // Collect all .rs files
@@ -30,16 +31,21 @@ pub fn run(path: &Path, quiet: bool) -> Vec<LintResult> {
             continue;
         };
 
-        let file_results = lints::run_all(&source, file_path.to_string_lossy().as_ref());
-        for result in &file_results {
-            if quiet && result.severity == "info" {
-                continue;
-            }
-            print_result(result);
-        }
-        results.extend(file_results);
+        results.extend(
+            lints::run_all(&source, file_path.to_string_lossy().as_ref())
+                .into_iter()
+                .filter(|result| !quiet || result.severity != "info"),
+        );
     }
 
+    results
+}
+
+pub fn run(path: &Path, quiet: bool) -> Vec<LintResult> {
+    let results = collect(path, quiet);
+    for result in &results {
+        print_result(result);
+    }
     results
 }
 
